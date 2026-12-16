@@ -101,3 +101,18 @@ jobs:
       - name: Close the issue of this version
         if: steps.test.outcome == 'success' && github.event_name != 'pull_request'
         run: bash .github/scripts/report.sh success
+
+  # One check with a fixed name for branch protection: the names of the test
+  # jobs change with the versions.
+  passed:
+    name: All versions passed
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result of the tests
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "Tests: $RESULT"
+          [ "$RESULT" = success ]

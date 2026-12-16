@@ -1,0 +1,34 @@
+# A published release must be tagged vX.Y.Z with X.Y.Z the version in
+# manifest.json: the Marketplace installs the release, and Home Assistant
+# reports the manifest's version.  A release that does not match is turned
+# back into a draft, so that it is not offered to users.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Tag matches the manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(jq -r .version custom_components/aiohttp_proxy_env/manifest.json)
+          if [ "$TAG" = "v$version" ]; then
+            echo "Release $TAG matches manifest version $version"
+            exit 0
+          fi
+          echo "::error::Release $TAG does not match manifest version $version (expected v$version); it is back to a draft"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true
+          exit 1

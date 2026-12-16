@@ -1,0 +1,45 @@
+{
+    "config": {
+        "abort": {
+            "single_instance_allowed": "Ya está configurado. Solo es posible una única configuración."
+        },
+        "error": {
+            "invalid_no_proxy": "Una entrada con `/` debe ser un rango de IP, como `192.168.0.0/16`.",
+            "invalid_proxy": "Introduce el proxy como una URL con el esquema http y un host, como `{example_proxy}`. Los proxies a los que se accede por HTTPS no son compatibles."
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "no_proxy": "Acceso directo (NO_PROXY)",
+                    "proxy": "Proxy"
+                },
+                "data_description": {
+                    "no_proxy": "Nombres de host, dominios (`.example.com`), direcciones y rangos de IP (`192.168.0.0/16`) separados por comas, o `*` para todos. Añade tus redes locales, `.local` y los nombres de otros contenedores.",
+                    "proxy": "Por ejemplo `{example_proxy}`, con `usuario:contraseña@` antes del host si hace falta. Se usa para HTTP, HTTPS y WebSockets."
+                },
+                "description": "Las integraciones que usan el cliente HTTP compartido de Home Assistant pasarán por un proxy. Deja un campo vacío para usar su variable de entorno. Home Assistant ve:\n\n- HTTP_PROXY: `{http_proxy}`\n- HTTPS_PROXY: `{https_proxy}`\n- NO_PROXY: `{no_proxy}`\n\nEn Home Assistant OS, donde no se pueden definir, introduce el proxy aquí. Todo lo que no esté en NO_PROXY pasa por el proxy, incluidos los dispositivos locales.",
+                "title": "Usar un proxy"
+            }
+        }
+    },
+    "options": {
+        "error": {
+            "invalid_no_proxy": "Una entrada con `/` debe ser un rango de IP, como `192.168.0.0/16`.",
+            "invalid_proxy": "Introduce el proxy como una URL con el esquema http y un host, como `{example_proxy}`. Los proxies a los que se accede por HTTPS no son compatibles."
+        },
+        "step": {
+            "init": {
+                "data": {
+                    "no_proxy": "Acceso directo (NO_PROXY)",
+                    "proxy": "Proxy"
+                },
+                "data_description": {
+                    "no_proxy": "Nombres de host, dominios (`.example.com`), direcciones y rangos de IP (`192.168.0.0/16`) separados por comas, o `*` para todos. Añade tus redes locales, `.local` y los nombres de otros contenedores.",
+                    "proxy": "Por ejemplo `{example_proxy}`, con `usuario:contraseña@` antes del host si hace falta. Se usa para HTTP, HTTPS y WebSockets."
+                },
+                "description": "Deja un campo vacío para usar su variable de entorno. Home Assistant ve:\n\n- HTTP_PROXY: `{http_proxy}`\n- HTTPS_PROXY: `{https_proxy}`\n- NO_PROXY: `{no_proxy}`",
+                "title": "Ajustes del proxy"
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question about a proxy setup
+    url: https://github.com/diaznet/ha-aiohttp-proxy-env#readme
+    about: How to set the proxy, NO_PROXY, and what the integration cannot do are in the README.

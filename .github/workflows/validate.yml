@@ -1,4 +1,4 @@
-# The checks the Marketplace / HACS catalog requires to pass.
+# The checks the Marketplace / HACS catalog requires to pass, and the linters.
 name: Validate
 
 on:
@@ -27,3 +27,13 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Against the minimum version (hacs.json), so that a new release of Home
+      # Assistant cannot turn it red; the release tests catch those.
+      - name: ruff and mypy
+        run: sh tests/lint.sh "ghcr.io/home-assistant/home-assistant:$(jq -r .homeassistant hacs.json)"

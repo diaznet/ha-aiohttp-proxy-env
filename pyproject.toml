@@ -1,0 +1,29 @@
+# Settings of the linters only: the integration is not a Python package.
+# Run with tests/lint.sh, in the Home Assistant image (mypy needs it).
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PL", "BLE"]
+ignore = [
+    "PLR2004", # magic values: status codes and the like read fine
+    "PLR0913", # Home Assistant callbacks take what they take
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+files = ["custom_components", "tests"]
+explicit_package_bases = true
+
+# Home Assistant is found through MYPYPATH (see tests/lint.sh): use its types,
+# without checking its own code.
+[[tool.mypy.overrides]]
+module = ["homeassistant", "homeassistant.*"]
+follow_imports = "silent"

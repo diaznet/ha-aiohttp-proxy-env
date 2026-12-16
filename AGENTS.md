@@ -1,69 +1,79 @@
 # aiohttp_proxy_env
 
-A Home Assistant custom integration (no entities) that makes the shared
-aiohttp sessions follow `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`. The patch is
-in `custom_components/aiohttp_proxy_env/__init__.py`; `config_flow.py` is a
-single confirmation step showing the variables Home Assistant sees (with
-`single_config_entry`, so one entry at most). `README.md` is the user
+A Home Assistant custom integration (no entities) that sends the requests of
+the shared aiohttp sessions through a proxy, taken from its options or from
+`HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`. `README.md` is the user
 documentation; keep it in step with behaviour changes.
 
-The config entry is the switch: `async_setup_entry` applies the patch and
-`async_unload_entry` undoes it (`_Patch` keeps the originals), so deleting or
-disabling the integration takes effect without a restart. YAML setup was
-dropped in 1.1.0: `CONFIG_SCHEMA = config_entry_only_config_schema` turns a
-leftover `aiohttp_proxy_env:` line into a repair.
+## Code
 
-## How it works, and the internals it relies on
+In `custom_components/aiohttp_proxy_env/`:
 
-It monkeypatches; each patch depends on an internal that can change:
+- `settings.py`: `Settings`, the rules. Each option (`proxy`, `no_proxy`)
+  falls back to its environment variable when empty. `proxies()` gives the
+  proxy per scheme (WebSockets fall back to the HTTP(S) proxy: aiohttp looks
+  proxies up by URL scheme, so without this `ws://`/`wss://` go direct);
+  `bypass()` adds loopback and IP ranges to urllib's NO_PROXY matching, and
+  logs each decision at debug level.
+- `__init__.py`: `Patch`. The config entry is the switch: `async_setup_entry`
+  applies, `async_unload_entry` undoes, so removing, disabling or
+  reconfiguring (options flow with reload) takes effect without a restart.
+  YAML setup was dropped in 1.1.0: `config_entry_only_config_schema` turns a
+  leftover `aiohttp_proxy_env:` line into a repair.
+- `config_flow.py`: one form, the two optional fields, also the options flow;
+  `single_config_entry` allows one entry. Schemas use `probatio`, which
+  replaced voluptuous in Home Assistant core.
+- `diagnostics.py`: settings, variables and what is in use, passwords hidden.
+
+## The internals it relies on
+
+Each can change with a Home Assistant or aiohttp release:
 
 - `homeassistant.helpers.aiohttp_client._async_create_clientsession` is wrapped
-  to pass `trust_env=True` to `aiohttp.ClientSession`. Covers sessions created
-  after setup.
+  to pass `trust_env=True`. Covers sessions created after setup.
 - `hass.data[aiohttp_client.DATA_CLIENTSESSION]` holds the shared sessions,
   which core integrations create before custom ones load. Their private
-  `_trust_env` is set to `True`; this works because aiohttp reads it on every
-  request (`ClientSession._request` in `aiohttp/client.py`), not only at
-  construction. Without this step the integration does nothing in a real
-  install.
-- `aiohttp.helpers.proxy_bypass` (imported there from `urllib.request`, looked
-  up by `get_env_proxy_for_url` on each request) is replaced by `bypass()`,
-  which adds IP ranges and loopback before falling back to urllib. urllib
-  only matches names and domain suffixes, so without this a `10.0.0.0/8`
-  entry is ignored and local devices reached by IP go to the proxy.
-- `NO_PROXY` is read on each call, lower-case variable first, as urllib does.
-
-Undoing sets `_trust_env` back to `False` on every shared session: Home
-Assistant never creates them with `trust_env`, so `False` is their original
-state.
+  `_trust_env` is set; aiohttp reads it on every request, not only at
+  construction. Without this the integration does nothing in a real install.
+  Undo sets it back to `False`, which Home Assistant always creates them with.
+- `aiohttp.helpers.getproxies` and `aiohttp.helpers.proxy_bypass`: aiohttp's
+  imports of urllib's functions, looked up by `get_env_proxy_for_url` on each
+  request of a session with `trust_env`. Replacing those two, rather than the
+  whole lookup, keeps aiohttp's own handling of credentials, `https://`
+  proxies and `.netrc`. Both are private, so they are reached through an
+  `Any`-typed alias, as is urllib's undocumented `proxy_bypass_environment`.
 
 ## Testing
 
 `sh tests/run.sh [image]` starts a real Home Assistant in its official image
-and checks which way each probe request went, in two scenarios:
+and checks which way each probe request went:
 
 - `baseline`: without the integration.
 - `patched`: two starts on one configuration. `flow` adds the integration
-  through its config flow, as the UI does, and checks a second one is
-  refused; `startup` loads the saved entry at boot, then unloads and reloads
-  it, checking a request after each.
+  through its config flow, after a submission the form must refuse, and
+  checks a second one is refused; `startup` loads the saved entry at boot,
+  unloads and reloads it, then sets options (own proxy with credentials,
+  NO_PROXY `*`, back to the environment) and checks diagnostics.
 
-Every change must keep all of it passing; a change to behaviour gets a target
-in `tests/in_container.sh` or a step in the probe, and an expectation in
+Every change must keep all of it passing: a change to behaviour gets a target
+in `tests/in_container.sh` or a phase in the probe, and expectations in
 `tests/check.py`. Prove a new check can fail by breaking the code on purpose
-in a scratch copy.
+in a scratch copy. `sh tests/lint.sh [image]` runs ruff and strict mypy
+against Home Assistant's types (config in `pyproject.toml`).
 
 How the harness works, so you can extend it without rediscovering it:
 
-- Nothing leaves the container. `tests/fake_servers.py` is the proxy (answers
-  "proxy", refuses CONNECT with 403) and a direct server (answers "direct");
-  external names like `example.test` resolve nowhere, so only the proxy can
-  answer them.
+- Nothing leaves the container. `tests/fake_servers.py` has the environment's
+  proxy (answers "proxy", refuses CONNECT with 403), the options' proxy
+  (answers "proxy2" and the credentials it got, refuses CONNECT with 407) and
+  a direct server; each names itself in `X-Fake`, which a failed WebSocket
+  handshake still shows. External names like `example.test` resolve nowhere,
+  so only a proxy can answer them; IPv6 targets are never connected to.
 - The container's own IP stands for a local device; `/etc/hosts` maps the
   test names to it, and `NO_PROXY` holds its /24.
 - `tests/integrations/early` creates the shared session first (the patched
   run makes `aiohttp_proxy_env` depend on it), as core integrations do in a
-  real install; `proxyprobe` makes the requests and writes JSON results.
+  real install; `proxyprobe` drives everything and writes JSON results.
 - A bare `HomeAssistant()` in a script cannot stand in for this: creating a
   session needs the `network` component and the integration loader.
 - Locally the Podman machine is rootful: pass `DOCKER=podman
@@ -73,17 +83,20 @@ How the harness works, so you can extend it without rediscovering it:
 
 ## CI
 
-- `.github/workflows/home-assistant.yml` runs the tests against the latest
-  stable and, while newer, the latest beta (`.github/scripts/ha_versions.py`,
-  from PyPI). Scheduled runs skip a version already passed with the same
+- `home-assistant.yml` runs the tests against the latest stable and, while
+  newer, the latest beta (`.github/scripts/ha_versions.py`, from PyPI).
+  Scheduled runs skip a version already passed with the same
   `custom_components/` and `tests/` (an `actions/cache` entry), open one issue
   per failing version labelled `ha-compatibility`, and close it once it passes
-  (`.github/scripts/report.sh`). A release on PyPI whose image is not
-  published yet is skipped with a warning, not failed.
-- `.github/workflows/validate.yml` runs hassfest and the HACS action, which
-  the Marketplace catalog requires to pass with nothing ignored.
-- Dependabot (`.github/dependabot.yml`) opens a weekly pull request updating
-  the versioned actions; both workflows run on it.
+  (`.github/scripts/report.sh`). An image not published yet is skipped, not
+  failed. `All versions passed` sums the matrix up under a fixed name.
+- `validate.yml`: hassfest and the HACS action (the catalog requires both, with
+  nothing ignored), and `Lint` against the minimum version.
+- `release.yml`: a published release whose tag is not `v` + the manifest
+  version is turned back into a draft.
+- Branch protection on `main` requires `hassfest`, `HACS`, `Lint` and `All
+  versions passed`; the owner can push directly (admins are not enforced).
+- Dependabot (`.github/dependabot.yml`) updates the versioned actions weekly.
 
 ## Releasing
 
@@ -92,16 +105,17 @@ The Marketplace (Home Assistant 2026.11+) and HACS share one catalog and
 `hacs.json`, and install from GitHub releases:
 
 1. Bump `version` in `manifest.json`.
-2. Push, and wait for both workflows to pass.
-3. Publish a full GitHub release (not only a tag) named and tagged `vX.Y.Z`,
-   matching the manifest version.
+2. Push, and wait for all checks to pass.
+3. Publish a full GitHub release (not only a tag) tagged `vX.Y.Z`, matching
+   the manifest version.
 
 `homeassistant` in `hacs.json` is the minimum version, chosen by the owner
-(2026.12.2), also named in the README; code may use anything that version
-has. Check specific versions by running the workflow by hand with `versions`
-and `report` off, so failures open no issues.
+(2026.12.2), also named in the README and used by `Lint`; code may use
+anything that version has. Check specific versions by running the release
+tests by hand with `versions` and `report` off, so failures open no issues.
 
 Catalog rules that constrain changes: the integration is `integration_type:
-system`, so hassfest refuses `categories`; `brand/icon.png` (256 px) and
+system`, so hassfest refuses `categories`; translation strings may not
+contain URLs (use description placeholders); `brand/icon.png` (256 px) and
 `icon@2x.png` (512 px) are required; only the first folder in
 `custom_components/` is installed, so test integrations stay in `tests/`.

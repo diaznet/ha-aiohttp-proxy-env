@@ -9,7 +9,8 @@
 # baseline: without the integration.
 # patched:  two starts on the same configuration.  The first adds the
 #           integration through its config flow, as from the UI; the second
-#           loads the saved entry at startup, then unloads and reloads it.
+#           loads the saved entry at startup, unloads and reloads it, and
+#           changes its options (see the probe).
 set -eu
 scenario=$1
 case $scenario in baseline | patched) ;; *) echo "unknown scenario $scenario" >&2; exit 2 ;; esac
@@ -43,13 +44,17 @@ case $ip in 127.*) echo "no usable container address: $ip" >&2; exit 2 ;; esac
 echo "$ip plainhost host.direct.test" >> /etc/hosts
 
 proxy=http://127.0.0.1:3128
-no_proxy="localhost,.direct.test,plainhost,${ip%.*}.0/24"
+no_proxy="localhost,.direct.test,plainhost,${ip%.*}.0/24,2001:db8::/32"
 export HTTP_PROXY=$proxy HTTPS_PROXY=$proxy http_proxy=$proxy https_proxy=$proxy
 export NO_PROXY=$no_proxy no_proxy=$no_proxy
 export PROBE_TARGETS="\
 external_http=http://example.test:8081/,\
 external_https=https://example.test/,\
+ws_external=ws://example.test:8081/,\
+wss_external=wss://example.test/,\
 ip_not_in_no_proxy=http://192.0.2.1:8081/,\
+ipv6_not_in_no_proxy=http://[2001:db9::1]:8081/,\
+ipv6_in_no_proxy=http://[2001:db8::1]:8081/,\
 ip_in_no_proxy_range=http://$ip:8081/,\
 name_in_no_proxy_domain=http://host.direct.test:8081/,\
 name_in_no_proxy=http://plainhost:8081/,\
@@ -80,7 +85,7 @@ run() {
     if grep -E 'Error during setup of component|Setup failed for|Error setting up entry' "$log"; then
         failed=1
     fi
-    if [ "$mode" != baseline ] && ! grep -q 'Proxy environment variables enabled for 1 existing' "$log"; then
+    if [ "$mode" != baseline ] && ! grep -q 'Proxy enabled for 1 existing' "$log"; then
         echo "FAIL aiohttp_proxy_env did not report enabling the existing session"
         failed=1
     fi

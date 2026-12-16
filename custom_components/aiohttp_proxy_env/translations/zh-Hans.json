@@ -1,0 +1,45 @@
+{
+    "config": {
+        "abort": {
+            "single_instance_allowed": "已经配置过。只能有一个配置。"
+        },
+        "error": {
+            "invalid_no_proxy": "包含 `/` 的条目必须是 IP 地址段，例如 `192.168.0.0/16`。",
+            "invalid_proxy": "请以 http 协议加主机名的 URL 形式输入代理，例如 `{example_proxy}`。不支持通过 HTTPS 连接的代理。"
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "no_proxy": "直接访问（NO_PROXY）",
+                    "proxy": "代理"
+                },
+                "data_description": {
+                    "no_proxy": "以逗号分隔的主机名、域名（`.example.com`）、IP 地址和地址段（`192.168.0.0/16`），或用 `*` 表示全部。请加入你的局域网、`.local` 以及其他容器的名称。",
+                    "proxy": "例如 `{example_proxy}`，如有需要，在主机名前加上 `用户名:密码@`。用于 HTTP、HTTPS 和 WebSocket。"
+                },
+                "description": "使用 Home Assistant 共享 HTTP 客户端的集成将通过代理访问网络。字段留空则使用对应的环境变量。Home Assistant 当前看到的是：\n\n- HTTP_PROXY：`{http_proxy}`\n- HTTPS_PROXY：`{https_proxy}`\n- NO_PROXY：`{no_proxy}`\n\n在无法设置环境变量的 Home Assistant OS 上，请在此处填写代理。所有不在 NO_PROXY 中的地址都会经过代理，包括本地设备。",
+                "title": "使用代理"
+            }
+        }
+    },
+    "options": {
+        "error": {
+            "invalid_no_proxy": "包含 `/` 的条目必须是 IP 地址段，例如 `192.168.0.0/16`。",
+            "invalid_proxy": "请以 http 协议加主机名的 URL 形式输入代理，例如 `{example_proxy}`。不支持通过 HTTPS 连接的代理。"
+        },
+        "step": {
+            "init": {
+                "data": {
+                    "no_proxy": "直接访问（NO_PROXY）",
+                    "proxy": "代理"
+                },
+                "data_description": {
+                    "no_proxy": "以逗号分隔的主机名、域名（`.example.com`）、IP 地址和地址段（`192.168.0.0/16`），或用 `*` 表示全部。请加入你的局域网、`.local` 以及其他容器的名称。",
+                    "proxy": "例如 `{example_proxy}`，如有需要，在主机名前加上 `用户名:密码@`。用于 HTTP、HTTPS 和 WebSocket。"
+                },
+                "description": "字段留空则使用对应的环境变量。Home Assistant 当前看到的是：\n\n- HTTP_PROXY：`{http_proxy}`\n- HTTPS_PROXY：`{https_proxy}`\n- NO_PROXY：`{no_proxy}`",
+                "title": "代理设置"
+            }
+        }
+    }
+}

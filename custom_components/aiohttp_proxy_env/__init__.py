@@ -1,10 +1,11 @@
-"""Make Home Assistant's aiohttp sessions use the proxy environment variables.
+"""Make Home Assistant's aiohttp sessions use a proxy.
 
 Home Assistant creates its shared aiohttp sessions without trust_env, so
 HTTP_PROXY, HTTPS_PROXY and NO_PROXY are ignored by every integration that
 uses async_get_clientsession().  This turns trust_env on for those sessions,
-and teaches NO_PROXY IP ranges (10.0.0.0/8), which Python's urllib ignores,
-so that local devices reached by IP address are not sent to the proxy.
+and has aiohttp take the proxy and NO_PROXY from settings.Settings: the
+integration's options, or the environment variables.  NO_PROXY also accepts
+IP ranges (10.0.0.0/8), which Python's urllib ignores.
 
 Set up from the UI, once.  Removing or disabling the entry undoes it.
 
@@ -13,13 +14,10 @@ Unsupported: relies on Home Assistant and aiohttp internals.
 
 from __future__ import annotations
 
-import ipaddress
 import logging
-import os
-from collections.abc import Callable
-from functools import lru_cache
 from typing import Any
 
+import aiohttp
 import aiohttp.helpers
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -27,6 +25,7 @@ from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN
+from .settings import Settings, mask
 
 # A leftover `aiohttp_proxy_env:` in configuration.yaml raises a repair that
 # leads to adding the integration from the UI.
@@ -34,55 +33,39 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 
-type Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+# The names replaced are aiohttp's private imports of urllib's functions, so
+# they are typed as nothing.
+_helpers: Any = aiohttp.helpers
 
 
-def _no_proxy() -> str:
-    # As urllib: the lower-case variable wins.
-    return os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or ""
+class Patch:
+    """The changes to aiohttp and Home Assistant, and how to undo them.
 
+    aiohttp.helpers.get_env_proxy_for_url, which aiohttp calls for each
+    request of a session with trust_env, looks up urllib's getproxies() and
+    proxy_bypass() through the aiohttp.helpers module; those two are replaced.
+    """
 
-@lru_cache
-def _networks(no_proxy: str) -> tuple[Network, ...]:
-    """The IP ranges and addresses in NO_PROXY."""
-    networks = []
-    for entry in no_proxy.split(","):
-        try:
-            networks.append(ipaddress.ip_network(entry.strip(), strict=False))
-        except ValueError:
-            pass  # a host name or domain, left to urllib
-    return tuple(networks)
-
-
-def bypass(host: str, original: Callable[[str], Any]) -> bool:
-    """Whether a host is reached directly rather than through the proxy."""
-    try:
-        address = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        pass
-    else:
-        if address.is_loopback or any(
-            address in network for network in _networks(_no_proxy())
-        ):
-            return True
-    return bool(original(host))
-
-
-class _Patch:
-    """The changes to aiohttp and Home Assistant, and how to undo them."""
-
-    def __init__(self) -> None:
-        self._bypass = aiohttp.helpers.proxy_bypass
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self._getproxies = _helpers.getproxies
+        self._bypass = _helpers.proxy_bypass
         self._create = aiohttp_client._async_create_clientsession
+
+    @property
+    def applied(self) -> bool:
+        return bool(_helpers.getproxies == self.settings.proxies)
 
     def apply(self, hass: HomeAssistant) -> int:
         """Patch; returns how many existing sessions were changed."""
-        original_bypass, original_create = self._bypass, self._create
-        aiohttp.helpers.proxy_bypass = lambda host: bypass(host, original_bypass)
+        _helpers.getproxies = self.settings.proxies
+        _helpers.proxy_bypass = self.settings.bypass
+        original_create = self._create
 
         def create(*args: Any, **kwargs: Any) -> aiohttp.ClientSession:
             kwargs.setdefault("trust_env", True)
-            return original_create(*args, **kwargs)
+            session: aiohttp.ClientSession = original_create(*args, **kwargs)
+            return session
 
         aiohttp_client._async_create_clientsession = create
         # The shared sessions are created before custom integrations load, and
@@ -90,8 +73,10 @@ class _Patch:
         return self._set_trust_env(hass, True)
 
     def undo(self, hass: HomeAssistant) -> None:
-        aiohttp.helpers.proxy_bypass = self._bypass
+        _helpers.getproxies = self._getproxies
+        _helpers.proxy_bypass = self._bypass
         aiohttp_client._async_create_clientsession = self._create
+        # Home Assistant never creates them with trust_env.
         self._set_trust_env(hass, False)
 
     @staticmethod
@@ -102,18 +87,25 @@ class _Patch:
         return len(sessions)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[_Patch]) -> bool:
-    patch = _Patch()
+type ProxyEnvConfigEntry = ConfigEntry[Patch]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ProxyEnvConfigEntry) -> bool:
+    settings = Settings.from_options(dict(entry.options))
+    patch = Patch(settings)
     count = patch.apply(hass)
     entry.runtime_data = patch
+    proxies = settings.proxies()
     _LOGGER.info(
-        "Proxy environment variables enabled for %d existing aiohttp session(s)",
+        "Proxy enabled for %d existing aiohttp session(s): %s, NO_PROXY %s",
         count,
+        mask(proxies.get("https") or proxies.get("http")) or "no proxy set",
+        settings.effective_no_proxy() or "empty",
     )
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[_Patch]) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: ProxyEnvConfigEntry) -> bool:
     entry.runtime_data.undo(hass)
-    _LOGGER.info("Proxy environment variables no longer used by aiohttp sessions")
+    _LOGGER.info("Proxy no longer used by aiohttp sessions")
     return True

@@ -3,10 +3,42 @@
         "abort": {
             "single_instance_allowed": "Already configured. Only a single configuration is possible."
         },
+        "error": {
+            "invalid_no_proxy": "An entry with a `/` must be an IP range, like `192.168.0.0/16`.",
+            "invalid_proxy": "Enter the proxy as a URL with the http scheme and a host, like `{example_proxy}`. Proxies reached over HTTPS are not supported."
+        },
         "step": {
             "user": {
-                "description": "Integrations using Home Assistant's shared HTTP client will follow the proxy environment variables. Home Assistant sees:\n\n- HTTP_PROXY: `{http_proxy}`\n- HTTPS_PROXY: `{https_proxy}`\n- NO_PROXY: `{no_proxy}`\n\nEverything not in NO_PROXY goes to the proxy, local devices included: list your local networks (like `192.168.0.0/16`), `.local` and the names of other containers. Removing this integration undoes it.",
-                "title": "Use the proxy environment variables"
+                "data": {
+                    "no_proxy": "Reach directly (NO_PROXY)",
+                    "proxy": "Proxy"
+                },
+                "data_description": {
+                    "no_proxy": "Comma-separated host names, domains (`.example.com`), IP addresses and ranges (`192.168.0.0/16`), or `*` for all. Add your local networks, `.local` and the names of other containers.",
+                    "proxy": "Like `{example_proxy}`, with `user:password@` before the host if needed. Used for HTTP, HTTPS and WebSockets."
+                },
+                "description": "Integrations using Home Assistant's shared HTTP client will go through a proxy. Leave a field empty to use its environment variable. Home Assistant sees:\n\n- HTTP_PROXY: `{http_proxy}`\n- HTTPS_PROXY: `{https_proxy}`\n- NO_PROXY: `{no_proxy}`\n\nOn Home Assistant OS, where these cannot be set, enter the proxy here. Everything not in NO_PROXY goes to the proxy, local devices included.",
+                "title": "Use a proxy"
+            }
+        }
+    },
+    "options": {
+        "error": {
+            "invalid_no_proxy": "An entry with a `/` must be an IP range, like `192.168.0.0/16`.",
+            "invalid_proxy": "Enter the proxy as a URL with the http scheme and a host, like `{example_proxy}`. Proxies reached over HTTPS are not supported."
+        },
+        "step": {
+            "init": {
+                "data": {
+                    "no_proxy": "Reach directly (NO_PROXY)",
+                    "proxy": "Proxy"
+                },
+                "data_description": {
+                    "no_proxy": "Comma-separated host names, domains (`.example.com`), IP addresses and ranges (`192.168.0.0/16`), or `*` for all. Add your local networks, `.local` and the names of other containers.",
+                    "proxy": "Like `{example_proxy}`, with `user:password@` before the host if needed. Used for HTTP, HTTPS and WebSockets."
+                },
+                "description": "Leave a field empty to use its environment variable. Home Assistant sees:\n\n- HTTP_PROXY: `{http_proxy}`\n- HTTPS_PROXY: `{https_proxy}`\n- NO_PROXY: `{no_proxy}`",
+                "title": "Proxy settings"
             }
         }
     }

@@ -1,0 +1,73 @@
+name: Bug report
+description: Requests go the wrong way, or the integration does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you do, check that the integration that fails uses Home Assistant's shared HTTP client: integrations with their own session, or using `requests` or `httpx`, are not affected by this one (see the README).
+
+        **Hide passwords** in everything you paste: in proxy URLs, replace `user:password@` with `***:***@`.
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: Installation type
+      options:
+        - Home Assistant OS
+        - Home Assistant Container
+        - Home Assistant Supervised
+        - Home Assistant Core
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      description: Settings > About.
+      placeholder: "2026.12.2"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of this integration
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: proxy_source
+    attributes:
+      label: Where the proxy is set
+      options:
+        - In the integration's settings
+        - In environment variables
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what you expected
+      description: Which integration fails, the host it connects to, and whether that host is in NO_PROXY.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Settings > Devices & services > aiohttp proxy environment > ⋮ > Download diagnostics. Drag the file here, or paste its contents. Passwords are hidden in it already.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        With debug logging on for this integration, the lines about it and about the integration that fails: each request's host is logged with the way it went (direct, and why, or through the proxy). To turn it on, add to `configuration.yaml` and restart:
+
+        ```yaml
+        logger:
+          logs:
+            custom_components.aiohttp_proxy_env: debug
+        ```
+      render: text
