@@ -91,6 +91,8 @@ remove the line from `configuration.yaml` and restart.
 
 ## Compatibility
 
+Works with Home Assistant 2024.6.0 and later (tested 2024.6 through 2026.12).
+
 Every new Home Assistant release, stable and beta, is tested automatically in
 its official container image: requests are checked to go through the proxy or
 directly as `NO_PROXY` says. When a release breaks the integration, an issue

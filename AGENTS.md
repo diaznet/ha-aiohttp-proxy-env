@@ -78,6 +78,10 @@ The Marketplace (Home Assistant 2026.11+) and HACS share one catalog and
 3. Publish a full GitHub release (not only a tag) named and tagged `vX.Y.Z`,
    matching the manifest version.
 
+`homeassistant` in `hacs.json` is the oldest version known to pass, also named
+in the README. Check older or specific versions by running the workflow by
+hand with `versions` and `report` off, so failures open no issues.
+
 Catalog rules that constrain changes: the integration is `integration_type:
 system`, so hassfest refuses `categories`; `brand/icon.png` (256 px) and
 `icon@2x.png` (512 px) are required; only the first folder in
