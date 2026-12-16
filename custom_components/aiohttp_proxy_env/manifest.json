@@ -2,11 +2,13 @@
     "domain": "aiohttp_proxy_env",
     "name": "aiohttp proxy environment",
     "codeowners": ["@diaznet"],
+    "config_flow": true,
     "dependencies": [],
     "documentation": "https://github.com/diaznet/ha-aiohttp-proxy-env",
     "integration_type": "system",
     "iot_class": "local_push",
     "issue_tracker": "https://github.com/diaznet/ha-aiohttp-proxy-env/issues",
     "requirements": [],
-    "version": "1.0.0"
+    "single_config_entry": true,
+    "version": "1.1.0"
 }

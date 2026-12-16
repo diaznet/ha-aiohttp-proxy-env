@@ -3,8 +3,13 @@
 # mounted at /repo:  in_container.sh baseline|patched
 #
 # Starts a real Home Assistant with the probe integration, which reports which
-# way requests to a set of targets went (see fake_servers.py), then compares
-# that with what the scenario expects (see check.py).
+# way requests to a set of targets went (see fake_servers.py); check.py
+# compares that with what is expected.
+#
+# baseline: without the integration.
+# patched:  two starts on the same configuration.  The first adds the
+#           integration through its config flow, as from the UI; the second
+#           loads the saved entry at startup, then unloads and reloads it.
 set -eu
 scenario=$1
 case $scenario in baseline | patched) ;; *) echo "unknown scenario $scenario" >&2; exit 2 ;; esac
@@ -13,12 +18,6 @@ work=$(mktemp -d)
 cfg=$work/config
 mkdir -p "$cfg/custom_components"
 cp -r /repo/tests/integrations/early /repo/tests/integrations/proxyprobe "$cfg/custom_components/"
-yaml="early:
-proxyprobe:
-logger:
-  default: warning
-  logs:
-    custom_components.aiohttp_proxy_env: info"
 if [ "$scenario" = patched ]; then
     cp -r /repo/custom_components/aiohttp_proxy_env "$cfg/custom_components/"
     # Set up after the session exists, as in a real install.
@@ -28,10 +27,15 @@ manifest = json.load(open(sys.argv[1]))
 manifest["dependencies"] = ["early"]
 json.dump(manifest, open(sys.argv[1], "w"))
 EOF
-    yaml="$yaml
-aiohttp_proxy_env:"
 fi
-printf '%s\n' "$yaml" > "$cfg/configuration.yaml"
+cat > "$cfg/configuration.yaml" <<'EOF'
+early:
+proxyprobe:
+logger:
+  default: warning
+  logs:
+    custom_components.aiohttp_proxy_env: info
+EOF
 
 # The container's own address stands for a local device reached by IP.
 ip=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
@@ -42,7 +46,6 @@ proxy=http://127.0.0.1:3128
 no_proxy="localhost,.direct.test,plainhost,${ip%.*}.0/24"
 export HTTP_PROXY=$proxy HTTPS_PROXY=$proxy http_proxy=$proxy https_proxy=$proxy
 export NO_PROXY=$no_proxy no_proxy=$no_proxy
-export PROBE_RESULTS=$work/results.json
 export PROBE_TARGETS="\
 external_http=http://example.test:8081/,\
 external_https=https://example.test/,\
@@ -54,34 +57,54 @@ loopback=http://127.0.0.1:8081/"
 echo "NO_PROXY=$no_proxy"
 
 python3 /repo/tests/fake_servers.py > "$work/servers.log" 2>&1 &
-python3 -m homeassistant -c "$cfg" > "$work/ha.log" 2>&1 &
-ha=$!
-waited=0
-while [ ! -s "$PROBE_RESULTS" ] && kill -0 "$ha" 2> /dev/null && [ $waited -lt 300 ]; do
-    sleep 2
-    waited=$((waited + 2))
-done
-kill "$ha" 2> /dev/null || true
-wait "$ha" 2> /dev/null || true
 
 failed=0
-if grep -E 'Error during setup of component|Setup failed for' "$work/ha.log"; then
-    failed=1
-fi
-if [ "$scenario" = patched ]; then
-    if ! grep 'Proxy environment variables enabled for 1 existing' "$work/ha.log"; then
+
+# Start Home Assistant with the probe in a mode, check the results, stop it.
+run() {
+    mode=$1
+    log=$work/ha-$mode.log
+    export PROBE_MODE=$mode PROBE_RESULTS=$work/results-$mode.json
+    echo "--- $mode"
+    python3 -m homeassistant -c "$cfg" > "$log" 2>&1 &
+    ha=$!
+    waited=0
+    while [ ! -s "$PROBE_RESULTS" ] && kill -0 "$ha" 2> /dev/null && [ $waited -lt 300 ]; do
+        sleep 2
+        waited=$((waited + 2))
+    done
+    # Stopped gracefully, so that the config entry is saved.
+    kill "$ha" 2> /dev/null || true
+    wait "$ha" 2> /dev/null || true
+
+    if grep -E 'Error during setup of component|Setup failed for|Error setting up entry' "$log"; then
+        failed=1
+    fi
+    if [ "$mode" != baseline ] && ! grep -q 'Proxy environment variables enabled for 1 existing' "$log"; then
         echo "FAIL aiohttp_proxy_env did not report enabling the existing session"
         failed=1
     fi
-fi
-if [ ! -s "$PROBE_RESULTS" ]; then
-    echo "FAIL the probe wrote no results after ${waited}s; end of the Home Assistant log:"
-    tail -n 60 "$work/ha.log"
-    exit 1
-fi
-python3 /repo/tests/check.py "$scenario" "$PROBE_RESULTS" || failed=1
-if [ $failed -ne 0 ]; then
-    echo "--- errors in the Home Assistant log ---"
-    grep -E -A 15 'ERROR|Traceback' "$work/ha.log" | head -n 80 || true
+    if [ ! -s "$PROBE_RESULTS" ]; then
+        echo "FAIL the probe wrote no results after ${waited}s; end of the Home Assistant log:"
+        tail -n 60 "$log"
+        failed=1
+        return
+    fi
+    python3 /repo/tests/check.py "$PROBE_RESULTS" || failed=1
+    if [ $failed -ne 0 ]; then
+        echo "--- errors in the Home Assistant log ($mode) ---"
+        grep -E -A 15 'ERROR|Traceback' "$log" | head -n 80 || true
+    fi
+}
+
+if [ "$scenario" = baseline ]; then
+    run baseline
+else
+    run flow
+    if ! grep -q '"domain": *"aiohttp_proxy_env"' "$cfg/.storage/core.config_entries" 2> /dev/null; then
+        echo "FAIL the config entry was not saved"
+        exit 1
+    fi
+    run startup
 fi
 exit $failed

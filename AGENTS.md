@@ -1,9 +1,17 @@
 # aiohttp_proxy_env
 
-A Home Assistant custom integration (YAML-only, no config flow, no entities)
-that makes the shared aiohttp sessions follow `HTTP_PROXY` / `HTTPS_PROXY` /
-`NO_PROXY`. All the code is in `custom_components/aiohttp_proxy_env/__init__.py`.
-`README.md` is the user documentation; keep it in step with behaviour changes.
+A Home Assistant custom integration (no entities) that makes the shared
+aiohttp sessions follow `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`. The patch is
+in `custom_components/aiohttp_proxy_env/__init__.py`; `config_flow.py` is a
+single confirmation step showing the variables Home Assistant sees (with
+`single_config_entry`, so one entry at most). `README.md` is the user
+documentation; keep it in step with behaviour changes.
+
+The config entry is the switch: `async_setup_entry` applies the patch and
+`async_unload_entry` undoes it (`_Patch` keeps the originals), so deleting or
+disabling the integration takes effect without a restart. YAML setup was
+dropped in 1.1.0: `CONFIG_SCHEMA = config_entry_only_config_schema` turns a
+leftover `aiohttp_proxy_env:` line into a repair.
 
 ## How it works, and the internals it relies on
 
@@ -25,17 +33,25 @@ It monkeypatches; each patch depends on an internal that can change:
   entry is ignored and local devices reached by IP go to the proxy.
 - `NO_PROXY` is read on each call, lower-case variable first, as urllib does.
 
-`_patch()` is idempotent (flag on the `aiohttp_client` module) because Home
-Assistant can set an integration up again without reimporting it.
+Undoing sets `_trust_env` back to `False` on every shared session: Home
+Assistant never creates them with `trust_env`, so `False` is their original
+state.
 
 ## Testing
 
 `sh tests/run.sh [image]` starts a real Home Assistant in its official image
-twice, without (`baseline`) and with (`patched`) the integration, and checks
-which way each probe request went. Every change must keep both scenarios
-passing; a change to behaviour gets a target in `tests/in_container.sh` and an
-expectation in `tests/check.py`. Prove a new check can fail by breaking the
-code on purpose in a scratch copy.
+and checks which way each probe request went, in two scenarios:
+
+- `baseline`: without the integration.
+- `patched`: two starts on one configuration. `flow` adds the integration
+  through its config flow, as the UI does, and checks a second one is
+  refused; `startup` loads the saved entry at boot, then unloads and reloads
+  it, checking a request after each.
+
+Every change must keep all of it passing; a change to behaviour gets a target
+in `tests/in_container.sh` or a step in the probe, and an expectation in
+`tests/check.py`. Prove a new check can fail by breaking the code on purpose
+in a scratch copy.
 
 How the harness works, so you can extend it without rediscovering it:
 
@@ -66,6 +82,8 @@ How the harness works, so you can extend it without rediscovering it:
   published yet is skipped with a warning, not failed.
 - `.github/workflows/validate.yml` runs hassfest and the HACS action, which
   the Marketplace catalog requires to pass with nothing ignored.
+- Dependabot (`.github/dependabot.yml`) opens a weekly pull request updating
+  the versioned actions; both workflows run on it.
 
 ## Releasing
 
@@ -78,9 +96,10 @@ The Marketplace (Home Assistant 2026.11+) and HACS share one catalog and
 3. Publish a full GitHub release (not only a tag) named and tagged `vX.Y.Z`,
    matching the manifest version.
 
-`homeassistant` in `hacs.json` is the oldest version known to pass, also named
-in the README. Check older or specific versions by running the workflow by
-hand with `versions` and `report` off, so failures open no issues.
+`homeassistant` in `hacs.json` is the minimum version, chosen by the owner
+(2026.12.2), also named in the README; code may use anything that version
+has. Check specific versions by running the workflow by hand with `versions`
+and `report` off, so failures open no issues.
 
 Catalog rules that constrain changes: the integration is `integration_type:
 system`, so hassfest refuses `categories`; `brand/icon.png` (256 px) and

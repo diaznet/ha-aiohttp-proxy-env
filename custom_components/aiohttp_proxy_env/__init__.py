@@ -6,6 +6,8 @@ uses async_get_clientsession().  This turns trust_env on for those sessions,
 and teaches NO_PROXY IP ranges (10.0.0.0/8), which Python's urllib ignores,
 so that local devices reached by IP address are not sent to the proxy.
 
+Set up from the UI, once.  Removing or disabling the entry undoes it.
+
 Unsupported: relies on Home Assistant and aiohttp internals.
 """
 
@@ -14,17 +16,21 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
 import aiohttp.helpers
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.typing import ConfigType
 
-DOMAIN = "aiohttp_proxy_env"
-CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
+from .const import DOMAIN
+
+# A leftover `aiohttp_proxy_env:` in configuration.yaml raises a repair that
+# leads to adding the integration from the UI.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,7 +54,7 @@ def _networks(no_proxy: str) -> tuple[Network, ...]:
     return tuple(networks)
 
 
-def bypass(host: str, original: Any) -> bool:
+def bypass(host: str, original: Callable[[str], Any]) -> bool:
     """Whether a host is reached directly rather than through the proxy."""
     try:
         address = ipaddress.ip_address(host.strip("[]"))
@@ -62,32 +68,52 @@ def bypass(host: str, original: Any) -> bool:
     return bool(original(host))
 
 
-def _patch() -> None:
-    """Patch aiohttp and Home Assistant, once."""
-    if getattr(aiohttp_client, "_proxy_env_patched", False):
-        return
-    original_bypass = aiohttp.helpers.proxy_bypass
-    aiohttp.helpers.proxy_bypass = lambda host: bypass(host, original_bypass)
+class _Patch:
+    """The changes to aiohttp and Home Assistant, and how to undo them."""
 
-    original_create = aiohttp_client._async_create_clientsession
+    def __init__(self) -> None:
+        self._bypass = aiohttp.helpers.proxy_bypass
+        self._create = aiohttp_client._async_create_clientsession
 
-    def create(*args: Any, **kwargs: Any) -> aiohttp.ClientSession:
-        kwargs.setdefault("trust_env", True)
-        return original_create(*args, **kwargs)
+    def apply(self, hass: HomeAssistant) -> int:
+        """Patch; returns how many existing sessions were changed."""
+        original_bypass, original_create = self._bypass, self._create
+        aiohttp.helpers.proxy_bypass = lambda host: bypass(host, original_bypass)
 
-    aiohttp_client._async_create_clientsession = create
-    aiohttp_client._proxy_env_patched = True
+        def create(*args: Any, **kwargs: Any) -> aiohttp.ClientSession:
+            kwargs.setdefault("trust_env", True)
+            return original_create(*args, **kwargs)
+
+        aiohttp_client._async_create_clientsession = create
+        # The shared sessions are created before custom integrations load, and
+        # aiohttp reads this flag on every request.
+        return self._set_trust_env(hass, True)
+
+    def undo(self, hass: HomeAssistant) -> None:
+        aiohttp.helpers.proxy_bypass = self._bypass
+        aiohttp_client._async_create_clientsession = self._create
+        self._set_trust_env(hass, False)
+
+    @staticmethod
+    def _set_trust_env(hass: HomeAssistant, value: bool) -> int:
+        sessions = hass.data.get(aiohttp_client.DATA_CLIENTSESSION, {})
+        for session in sessions.values():
+            session._trust_env = value
+        return len(sessions)
 
 
-async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    _patch()
-    # The shared sessions are created before custom integrations load, and
-    # aiohttp reads this flag on every request.
-    sessions = hass.data.get(aiohttp_client.DATA_CLIENTSESSION, {})
-    for session in sessions.values():
-        session._trust_env = True
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[_Patch]) -> bool:
+    patch = _Patch()
+    count = patch.apply(hass)
+    entry.runtime_data = patch
     _LOGGER.info(
         "Proxy environment variables enabled for %d existing aiohttp session(s)",
-        len(sessions),
+        count,
     )
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[_Patch]) -> bool:
+    entry.runtime_data.undo(hass)
+    _LOGGER.info("Proxy environment variables no longer used by aiohttp sessions")
     return True

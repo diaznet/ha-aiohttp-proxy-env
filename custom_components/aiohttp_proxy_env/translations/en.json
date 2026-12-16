@@ -1,0 +1,13 @@
+{
+    "config": {
+        "abort": {
+            "single_instance_allowed": "Already configured. Only a single configuration is possible."
+        },
+        "step": {
+            "user": {
+                "description": "Integrations using Home Assistant's shared HTTP client will follow the proxy environment variables. Home Assistant sees:\n\n- HTTP_PROXY: `{http_proxy}`\n- HTTPS_PROXY: `{https_proxy}`\n- NO_PROXY: `{no_proxy}`\n\nEverything not in NO_PROXY goes to the proxy, local devices included: list your local networks (like `192.168.0.0/16`), `.local` and the names of other containers. Removing this integration undoes it.",
+                "title": "Use the proxy environment variables"
+            }
+        }
+    }
+}

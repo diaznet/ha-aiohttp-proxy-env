@@ -1,0 +1,13 @@
+# The integration has no Python requirements; the actions of the workflows
+# are what gets updated.  hassfest and the HACS action follow their default
+# branches (@master, @main), as their documentation says, so they are always
+# current and Dependabot leaves them alone.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
