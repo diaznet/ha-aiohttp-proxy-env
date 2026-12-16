@@ -1,5 +1,10 @@
 # aiohttp proxy environment for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
+[![Home Assistant releases](https://github.com/diaznet/ha-aiohttp-proxy-env/actions/workflows/home-assistant.yml/badge.svg)](https://github.com/diaznet/ha-aiohttp-proxy-env/actions/workflows/home-assistant.yml)
+[![Validate](https://github.com/diaznet/ha-aiohttp-proxy-env/actions/workflows/validate.yml/badge.svg)](https://github.com/diaznet/ha-aiohttp-proxy-env/actions/workflows/validate.yml)
+<!-- ha-marketplace:exclude-end -->
+
 Makes Home Assistant's shared HTTP client follow the standard proxy environment
 variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`), so that integrations using
 it reach the internet through your proxy.
@@ -27,17 +32,29 @@ usual.
 
 ## Installation
 
-1. Copy `custom_components/aiohttp_proxy_env` into the `custom_components`
-   folder of your Home Assistant configuration, or add
-   `https://github.com/diaznet/ha-aiohttp-proxy-env` to HACS as a custom
-   repository of type *Integration*.
-2. Add to `configuration.yaml`:
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open this repository.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=diaznet&repository=ha-aiohttp-proxy-env&category=integration)
+
+Install it in one of these ways:
+
+- **Marketplace** (Home Assistant 2026.11 and later): select the badge above,
+  or go to **Settings** > **Marketplace** > **Add from link** and enter
+  `diaznet/ha-aiohttp-proxy-env`.
+- **HACS** (before 2026.11): add `https://github.com/diaznet/ha-aiohttp-proxy-env`
+  as a custom repository of type *Integration*, then download it.
+- **Manually**: copy `custom_components/aiohttp_proxy_env` into the
+  `custom_components` folder of your Home Assistant configuration.
+
+Then:
+<!-- ha-marketplace:exclude-end -->
+
+1. Add to `configuration.yaml`:
 
    ```yaml
    aiohttp_proxy_env:
    ```
 
-3. Set the proxy variables in the environment of the Home Assistant process,
+2. Set the proxy variables in the environment of the Home Assistant process,
    for example in Docker Compose:
 
    ```yaml
@@ -47,7 +64,7 @@ usual.
      NO_PROXY: localhost,.example.com,.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
    ```
 
-4. Restart Home Assistant. The log shows, at info level:
+3. Restart Home Assistant. The log shows, at info level:
    `Proxy environment variables enabled for N existing aiohttp session(s)`.
 
 ## Before you enable it
@@ -72,7 +89,20 @@ aiohttp internals (`homeassistant.helpers.aiohttp_client` and
 working; the likely result is requests connecting directly again. To undo it,
 remove the line from `configuration.yaml` and restart.
 
-Tested with Home Assistant 2026.12.2 (aiohttp 3.14.5, Python 3.14).
+## Compatibility
+
+Every new Home Assistant release, stable and beta, is tested automatically in
+its official container image: requests are checked to go through the proxy or
+directly as `NO_PROXY` says. When a release breaks the integration, an issue
+labelled
+[`ha-compatibility`](https://github.com/diaznet/ha-aiohttp-proxy-env/issues?q=label%3Aha-compatibility)
+is opened, usually before the release reaches the stable channel.
+
+To run the same tests locally (Docker or Podman):
+
+```sh
+sh tests/run.sh ghcr.io/home-assistant/home-assistant:stable
+```
 
 ## License
 

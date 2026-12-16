@@ -1,0 +1,103 @@
+# Test the integration with each new Home Assistant release, stable and beta.
+#
+# Scheduled runs test the latest stable and the latest beta, once each per
+# version and change to the integration or its tests, and open an issue when
+# one fails (closed again once it passes).  Pushes and pull requests test the
+# same versions without opening issues.  Run it by hand to test any version.
+name: Home Assistant releases
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "Versions to test, comma-separated, like 2026.12.2,2027.1.0b1 (default: the latest stable and beta)"
+        required: false
+      report:
+        description: "Open an issue for each version that fails"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Find the versions
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.resolve.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: resolve
+        env:
+          REQUESTED: ${{ inputs.versions }}
+        run: python3 .github/scripts/ha_versions.py | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    name: Home Assistant ${{ matrix.version }}
+    needs: versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.versions) }}
+    env:
+      IMAGE: ghcr.io/home-assistant/home-assistant:${{ matrix.version }}
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ matrix.version }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tested already?
+        id: tested
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v6
+        with:
+          path: .tested
+          key: tested-${{ matrix.version }}-${{ hashFiles('custom_components/**', 'tests/**') }}
+          lookup-only: true
+
+      - name: Pull the image
+        id: pull
+        if: steps.tested.outputs.cache-hit != 'true'
+        run: |
+          # PyPI can list a release before its image is published.
+          if docker pull -q "$IMAGE"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$IMAGE is not published yet; trying again with the next run"
+          fi
+
+      - name: Test
+        id: test
+        if: steps.pull.outputs.ok == 'true'
+        shell: bash
+        run: sh tests/run.sh "$IMAGE" 2>&1 | tee test.log
+
+      - name: Remember that this version passed
+        if: steps.test.outcome == 'success'
+        run: touch .tested
+
+      - name: Save
+        if: steps.test.outcome == 'success' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v6
+        with:
+          path: .tested
+          key: tested-${{ matrix.version }}-${{ hashFiles('custom_components/**', 'tests/**') }}
+
+      - name: Open an issue
+        if: failure() && steps.test.outcome == 'failure' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.report))
+        run: bash .github/scripts/report.sh failure
+
+      - name: Close the issue of this version
+        if: steps.test.outcome == 'success' && github.event_name != 'pull_request'
+        run: bash .github/scripts/report.sh success

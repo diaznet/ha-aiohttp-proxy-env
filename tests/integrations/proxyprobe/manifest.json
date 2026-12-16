@@ -1,0 +1,8 @@
+{
+    "domain": "proxyprobe",
+    "name": "Test: probe which way requests go",
+    "after_dependencies": ["aiohttp_proxy_env", "early"],
+    "codeowners": [],
+    "documentation": "https://github.com/diaznet/ha-aiohttp-proxy-env",
+    "version": "0.0.0"
+}

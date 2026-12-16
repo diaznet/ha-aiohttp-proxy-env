@@ -1,0 +1,7 @@
+{
+    "domain": "early",
+    "name": "Test: creates the shared session early",
+    "codeowners": [],
+    "documentation": "https://github.com/diaznet/ha-aiohttp-proxy-env",
+    "version": "0.0.0"
+}

@@ -30,31 +30,55 @@ Assistant can set an integration up again without reimporting it.
 
 ## Testing
 
-There are no automated tests yet. Verify changes by starting a real Home
-Assistant in the official image; a bare `HomeAssistant()` object in a script
-fails before any session exists (it needs the `network` component and the
-integration loader).
+`sh tests/run.sh [image]` starts a real Home Assistant in its official image
+twice, without (`baseline`) and with (`patched`) the integration, and checks
+which way each probe request went. Every change must keep both scenarios
+passing; a change to behaviour gets a target in `tests/in_container.sh` and an
+expectation in `tests/check.py`. Prove a new check can fail by breaking the
+code on purpose in a scratch copy.
 
-- Image: `ghcr.io/home-assistant/home-assistant:stable`, with
-  `--entrypoint sh` and `python -m homeassistant -c /cfg` under `timeout`.
-- Network: `--network host`. `none` breaks session creation (zeroconf needs an
-  interface); the local Podman machine is rootful, so `pasta` is refused and
-  the default bridge fails on nftables.
-- Set the proxy to `http://proxy.invalid:3128`: a request that went to the
-  proxy fails with `Cannot connect to host proxy.invalid:3128`, so the log
-  shows where each request went without touching a real proxy.
-- Add a throwaway probe integration (`after_dependencies:
-  ["aiohttp_proxy_env"]`) whose `async_setup` makes requests with
-  `async_get_clientsession(hass)` and logs each result, and compare runs
-  with and without `aiohttp_proxy_env:` in `configuration.yaml`.
-- Cover the existing-session path: a second throwaway integration that calls
-  `async_get_clientsession` first, listed in the test copy's
-  `"dependencies"`, so the session exists before this integration's setup.
+How the harness works, so you can extend it without rediscovering it:
 
-Record the tested Home Assistant / aiohttp / Python versions in `README.md`.
+- Nothing leaves the container. `tests/fake_servers.py` is the proxy (answers
+  "proxy", refuses CONNECT with 403) and a direct server (answers "direct");
+  external names like `example.test` resolve nowhere, so only the proxy can
+  answer them.
+- The container's own IP stands for a local device; `/etc/hosts` maps the
+  test names to it, and `NO_PROXY` holds its /24.
+- `tests/integrations/early` creates the shared session first (the patched
+  run makes `aiohttp_proxy_env` depend on it), as core integrations do in a
+  real install; `proxyprobe` makes the requests and writes JSON results.
+- A bare `HomeAssistant()` in a script cannot stand in for this: creating a
+  session needs the `network` component and the integration loader.
+- Locally the Podman machine is rootful: pass `DOCKER=podman
+  DOCKER_NETWORK=host`. The default bridge fails on nftables there, `pasta`
+  is refused, and `none` breaks session creation (zeroconf needs an
+  interface). On GitHub's runners the default bridge works.
+
+## CI
+
+- `.github/workflows/home-assistant.yml` runs the tests against the latest
+  stable and, while newer, the latest beta (`.github/scripts/ha_versions.py`,
+  from PyPI). Scheduled runs skip a version already passed with the same
+  `custom_components/` and `tests/` (an `actions/cache` entry), open one issue
+  per failing version labelled `ha-compatibility`, and close it once it passes
+  (`.github/scripts/report.sh`). A release on PyPI whose image is not
+  published yet is skipped with a warning, not failed.
+- `.github/workflows/validate.yml` runs hassfest and the HACS action, which
+  the Marketplace catalog requires to pass with nothing ignored.
 
 ## Releasing
 
-Repository: https://github.com/diaznet/ha-aiohttp-proxy-env (MIT). For a
-release, bump `version` in `manifest.json` and tag the commit with the same
-version; HACS offers tagged releases to users.
+Repository: https://github.com/diaznet/ha-aiohttp-proxy-env (MIT, public).
+The Marketplace (Home Assistant 2026.11+) and HACS share one catalog and
+`hacs.json`, and install from GitHub releases:
+
+1. Bump `version` in `manifest.json`.
+2. Push, and wait for both workflows to pass.
+3. Publish a full GitHub release (not only a tag) named and tagged `vX.Y.Z`,
+   matching the manifest version.
+
+Catalog rules that constrain changes: the integration is `integration_type:
+system`, so hassfest refuses `categories`; `brand/icon.png` (256 px) and
+`icon@2x.png` (512 px) are required; only the first folder in
+`custom_components/` is installed, so test integrations stay in `tests/`.
