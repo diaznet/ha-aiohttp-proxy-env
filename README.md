@@ -40,9 +40,15 @@ was not merged). So with the variables set, some integrations use the proxy
 
 Install it from the **Marketplace**: select the badge above, or go to
 **Settings** > **Marketplace** > **Add from link** and enter
-`diaznet/ha-aiohttp-proxy-env`. Or copy `custom_components/aiohttp_proxy_env`
-into the `custom_components` folder of your Home Assistant configuration, and
-restart.
+`diaznet/ha-aiohttp-proxy-env`.
+
+For a **manual install**, copy the entire `custom_components/aiohttp_proxy_env`
+folder into `custom_components` in your Home Assistant configuration directory.
+In Home Assistant Container, the manifest should be at
+`/config/custom_components/aiohttp_proxy_env/manifest.json` inside the container.
+Restart Home Assistant, then add the integration below. The custom integration
+warning at startup means Home Assistant found the files, not that the proxy is
+enabled.
 
 Then:
 <!-- ha-marketplace:exclude-end -->
@@ -105,6 +111,10 @@ integration as above. Until then, the proxy is not used.
 
 ## What it does not cover
 
+This integration cannot enforce a website allowlist. If Home Assistant must
+only reach approved sites, enforce the allowlist on the proxy and use network
+rules to block direct internet access from Home Assistant.
+
 - Requests made during startup, before this integration loads, connect
   directly.
 - Integrations that create their own aiohttp session are not affected, nor
@@ -146,9 +156,10 @@ again.
 Requires Home Assistant 2026.12.2 or later.
 
 Every new Home Assistant release, stable and beta, is tested automatically in
-its official container image: the integration is added from the UI, loaded at
-startup, reconfigured and removed, and requests are checked to go through the
-proxy or directly as the settings say. When a release breaks the integration,
+its official container image: the tests check that the UI catalog lists the
+integration, add it through its config flow, load it at startup, unload and
+reload it, and change its settings. They check whether requests go through the
+proxy or directly as configured. When a release breaks the integration,
 an issue labelled
 [`ha-compatibility`](https://github.com/diaznet/ha-aiohttp-proxy-env/issues?q=label%3Aha-compatibility)
 is opened, usually before the release reaches the stable channel.

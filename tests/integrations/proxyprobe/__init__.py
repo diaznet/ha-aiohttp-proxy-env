@@ -4,8 +4,8 @@ PROBE_TARGETS (name=url,...) are the requests; the results are written as
 JSON to PROBE_RESULTS, with the routes of each phase.  PROBE_MODE:
 
 - baseline: only the requests.
-- flow: first adds aiohttp_proxy_env through its config flow, as from the UI,
-  after a submission the form must refuse, then tries to add it again.
+- flow: checks the UI catalog, then adds aiohttp_proxy_env through its config
+  flow after a submission the form must refuse, then tries to add it again.
 - startup: the entry is loaded already.  After the requests, unloads and
   reloads it, then changes its options: a proxy of its own with credentials,
   then NO_PROXY `*`, then back to the environment; the requests are made again
@@ -22,6 +22,7 @@ from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration_descriptions
 
 DOMAIN = "aiohttp_proxy_env"
 OWN_PROXY = "http://user:secret@127.0.0.1:3129"
@@ -60,6 +61,9 @@ async def _routes(
 
 
 async def _add_from_ui(hass: HomeAssistant) -> dict[str, Any]:
+    # Starting a flow by domain bypasses the catalog used by Add integration.
+    descriptions = await async_get_integration_descriptions(hass)
+    listing = descriptions["custom"]["integration"].get(DOMAIN, {})
     flow = hass.config_entries.flow
     form = await flow.async_init(DOMAIN, context={"source": "user"})
     refused = await flow.async_configure(
@@ -68,6 +72,7 @@ async def _add_from_ui(hass: HomeAssistant) -> dict[str, Any]:
     created = await flow.async_configure(form["flow_id"], {})
     second = await flow.async_init(DOMAIN, context={"source": "user"})
     return {
+        "listed": listing.get("config_flow", False),
         "form": form["type"],
         "placeholders": form.get("description_placeholders"),
         "errors": refused.get("errors"),

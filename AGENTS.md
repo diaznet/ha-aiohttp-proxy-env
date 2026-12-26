@@ -49,9 +49,9 @@ Each can change with a Home Assistant or aiohttp release:
 and checks which way each probe request went:
 
 - `baseline`: without the integration.
-- `patched`: two starts on one configuration. `flow` adds the integration
-  through its config flow, after a submission the form must refuse, and
-  checks a second one is refused; `startup` loads the saved entry at boot,
+- `patched`: two starts on one configuration. `flow` checks the UI catalog,
+  verifies the form rejects invalid settings, adds the integration and
+  checks a second entry is refused. `startup` loads the saved entry at boot,
   unloads and reloads it, then sets options (own proxy with credentials,
   NO_PROXY `*`, back to the environment) and checks diagnostics.
 
@@ -114,8 +114,11 @@ The Marketplace (Home Assistant 2026.11+) and HACS share one catalog and
 anything that version has. Check specific versions by running the release
 tests by hand with `versions` and `report` off, so failures open no issues.
 
-Catalog rules that constrain changes: the integration is `integration_type:
-system`, so hassfest refuses `categories`; translation strings may not
+Keep `integration_type: service`: Home Assistant omits `system` integrations
+from the catalog used by Add integration and the setup link, even when a
+config flow can be started directly by domain.
+
+Catalog rules that constrain changes: translation strings may not
 contain URLs (use description placeholders); `brand/icon.png` (256 px) and
 `icon@2x.png` (512 px) are required; only the first folder in
 `custom_components/` is installed, so test integrations stay in `tests/`.

@@ -90,6 +90,7 @@ def main() -> int:
     )
     if mode == "flow":
         flow = results.get("flow", {})
+        check("Add integration lists the config flow", flow.get("listed"), True)
         check("flow shows a form", flow.get("form"), "form")
         placeholders = flow.get("placeholders") or {}
         check(
